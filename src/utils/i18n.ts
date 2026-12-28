@@ -99,13 +99,18 @@ export const CHAPTER_DATA = [
   },
 ];
 
-export const LIFE_AREA_LABELS: Record<LifeArea, { en: string; hi: string; color: string }> = {
-  health: { en: 'Health', hi: 'Sehat', color: '#587f68' },
-  money: { en: 'Money', hi: 'Paisa', color: '#c48b64' },
-  career: { en: 'Career', hi: 'Kaam', color: '#6b7aa1' },
-  relationships: { en: 'Relationships', hi: 'Rishte', color: '#c97e7e' },
-  learning: { en: 'Learning', hi: 'Seekhna', color: '#7e739e' },
-  joy: { en: 'Joy', hi: 'Khushi', color: '#d4a359' },
+export const LIFE_AREA_LABELS: Record<
+  LifeArea,
+  { en: string; hi: string; color: string; icon: string }
+> = {
+  health: { en: 'Health & Body', hi: 'Sehat & Body', color: '#587f68', icon: 'heart-pulse' },
+  mind: { en: 'Mind', hi: 'Mann & Shanti', color: '#6b9496', icon: 'brain' },
+  career: { en: 'Work & Study', hi: 'Kaam & Padhai', color: '#5d6fa0', icon: 'briefcase' },
+  relationships: { en: 'Relationships', hi: 'Rishte', color: '#c67a7d', icon: 'users' },
+  learning: { en: 'Learning', hi: 'Seekhna', color: '#7e739e', icon: 'book-open' },
+  money: { en: 'Money', hi: 'Paisa', color: '#c48b54', icon: 'wallet' },
+  home: { en: 'Home', hi: 'Ghar', color: '#b58470', icon: 'home' },
+  joy: { en: 'Joy', hi: 'Khushi', color: '#cf9d4f', icon: 'sun' },
 };
 
 export const GARDEN_THEME_META: Record<

@@ -1,8 +1,10 @@
 import type { AarambhState, ActionLog, DailyCheckin } from '../types/aarambh';
+import { CURRENT_DATA_VERSION } from '../types/aarambh';
 import { addDays, getWeekStartKey, toDateKey } from './dates';
 
 export function createEmptyState(): AarambhState {
   return {
+    version: CURRENT_DATA_VERSION,
     identities: [],
     actions: [],
     logs: [],
@@ -14,6 +16,8 @@ export function createEmptyState(): AarambhState {
     journalEntries: [],
     insights: [],
     pendingNotes: {},
+    goals: [],
+    waterLogs: {},
     settings: {
       onboarded: false,
       language: 'en',
@@ -25,6 +29,7 @@ export function createEmptyState(): AarambhState {
       demoSeeded: false,
       chapterReflections: {},
       aiConsentGiven: false,
+      showWaterTracker: false,
     },
   };
 }
@@ -42,7 +47,7 @@ export function createDemoState(currentSettings?: Partial<AarambhState['settings
     {
       id: 'id_calm',
       statement: 'I am a calm, present person',
-      lifeArea: 'joy' as const,
+      lifeArea: 'mind' as const,
       createdAt: addDays(today, -36),
       plantVariant: 1,
     },
@@ -59,29 +64,53 @@ export function createDemoState(currentSettings?: Partial<AarambhState['settings
     {
       id: 'act_run',
       identityId: 'id_runner',
+      name: 'Morning Run',
       fullVersion: '30 min morning run outdoors',
       miniVersion: '5 min slow walk around the block',
+      lifeArea: 'health' as const,
+      icon: 'heart-pulse',
+      flowerType: 'lotus' as const,
+      timerMinutes: 25,
+      archived: false,
       createdAt: addDays(today, -36),
     },
     {
       id: 'act_breathe',
       identityId: 'id_calm',
+      name: 'Quiet Breathing',
       fullVersion: '10 min quiet breathing before phone',
       miniVersion: '3 slow breaths by the window',
+      lifeArea: 'mind' as const,
+      icon: 'brain',
+      flowerType: 'lavender' as const,
+      timerMinutes: 5,
+      archived: false,
       createdAt: addDays(today, -36),
     },
     {
       id: 'act_read',
       identityId: 'id_reader',
+      name: 'Evening Reading',
       fullVersion: 'Read 15 pages before sleep',
       miniVersion: 'Read 1 honest page with tea',
+      lifeArea: 'learning' as const,
+      icon: 'book-open',
+      flowerType: 'marigold' as const,
+      timerMinutes: 15,
+      archived: false,
       createdAt: addDays(today, -36),
     },
     {
       id: 'act_stretch',
       identityId: 'id_runner',
+      name: 'Evening Stretch',
       fullVersion: '12 min evening stretch session',
       miniVersion: '2 shoulder rolls after work',
+      lifeArea: 'health' as const,
+      icon: 'heart-pulse',
+      flowerType: 'daisy' as const,
+      timerMinutes: null,
+      archived: false,
       createdAt: addDays(today, -30),
     },
   ];
@@ -194,6 +223,7 @@ export function createDemoState(currentSettings?: Partial<AarambhState['settings
   ];
 
   return {
+    version: CURRENT_DATA_VERSION,
     identities,
     actions,
     logs,
@@ -258,6 +288,12 @@ export function createDemoState(currentSettings?: Partial<AarambhState['settings
       },
     ],
     insights: [],
+    pendingNotes: {},
+    goals: [],
+    waterLogs: {
+      [addDays(today, -1)]: 6,
+      [today]: 2,
+    },
     settings: {
       onboarded: true,
       language: currentSettings?.language ?? 'en',
@@ -271,6 +307,8 @@ export function createDemoState(currentSettings?: Partial<AarambhState['settings
         [`${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`]:
           'Slowing down helped me actually come back instead of starting over from guilt.',
       },
+      aiConsentGiven: currentSettings?.aiConsentGiven ?? false,
+      showWaterTracker: currentSettings?.showWaterTracker ?? true,
     },
   };
 }

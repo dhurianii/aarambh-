@@ -6,10 +6,11 @@ import type {
   AppSettings,
   GardenTheme,
   Identity,
-  LifeArea,
+  LifeWheelArea,
   WeeklyInsight,
 } from '../types/aarambh';
 import { formatShortDate, getWeekStartKey, makeId, toDateKey } from '../utils/dates';
+import { backupRawBeforeMigration, migrateState, normalizeActionItem } from '../utils/migrations';
 import { COMEBACK_BONUS, getMissedDaysBeforeToday, pointsForVersion } from '../utils/scoring';
 import { createDemoState, createEmptyState } from '../utils/seedData';
 import { validateBackup } from '../utils/validateBackup';
@@ -28,7 +29,7 @@ function loadInitialState(): AarambhState {
     if (!raw) return createEmptyState();
     const parsed = JSON.parse(raw) as Partial<AarambhState>;
     const empty = createEmptyState();
-    return {
+    const candidate: AarambhState = {
       ...empty,
       ...parsed,
       pendingNotes: parsed.pendingNotes && typeof parsed.pendingNotes === 'object' ? parsed.pendingNotes : {},
@@ -37,8 +38,19 @@ function loadInitialState(): AarambhState {
         ...(parsed.settings || {}),
         chapterReflections: parsed.settings?.chapterReflections || {},
         aiConsentGiven: Boolean(parsed.settings?.aiConsentGiven),
+        showWaterTracker: Boolean(parsed.settings?.showWaterTracker),
       },
     };
+    const { state: migratedState, migrated, fromVersion } = migrateState(candidate);
+    if (migrated) {
+      backupRawBeforeMigration(raw, fromVersion);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(migratedState));
+      } catch {
+        // Storage quota fallback silently ignored
+      }
+    }
+    return migratedState;
   } catch {
     return createEmptyState();
   }
@@ -109,10 +121,14 @@ export function useAarambhStore() {
             ]
           : prev.letters;
 
+        const normalizedActions = payload.actions.map((a, idx) =>
+          normalizeActionItem(a, payload.identities, idx)
+        );
+
         return {
           ...prev,
           identities: payload.identities,
-          actions: payload.actions,
+          actions: normalizedActions,
           letters,
           settings: {
             ...prev.settings,
@@ -309,19 +325,20 @@ export function useAarambhStore() {
   );
 
   const addAction = useCallback((identityId: string, fullVersion: string, miniVersion: string) => {
-    setState((prev) => ({
-      ...prev,
-      actions: [
-        ...prev.actions,
-        {
-          id: makeId('act'),
-          identityId,
-          fullVersion: fullVersion.trim(),
-          miniVersion: miniVersion.trim(),
-          createdAt: toDateKey(),
-        },
-      ],
-    }));
+    setState((prev) => {
+      const base: ActionItem = {
+        id: makeId('act'),
+        identityId,
+        fullVersion: fullVersion.trim(),
+        miniVersion: miniVersion.trim(),
+        createdAt: toDateKey(),
+      };
+      const normalized = normalizeActionItem(base, prev.identities, prev.actions.length);
+      return {
+        ...prev,
+        actions: [...prev.actions, normalized],
+      };
+    });
   }, []);
 
   const addLetter = useCallback((title: string, content: string, unlockDate: string) => {
@@ -343,7 +360,7 @@ export function useAarambhStore() {
     pushToast('Sealed safely until unlock date', 'dusk');
   }, [pushToast]);
 
-  const saveLifeWheelRating = useCallback((scores: Record<LifeArea, number>) => {
+  const saveLifeWheelRating = useCallback((scores: Record<LifeWheelArea, number>) => {
     const weekKey = getWeekStartKey();
     setState((prev) => {
       const exists = prev.lifeWheelRatings.find((r) => r.weekKey === weekKey);
@@ -467,7 +484,12 @@ export function useAarambhStore() {
           return false;
         }
         setState(result.state);
-        pushToast('Backup restored gently', 'sage');
+        pushToast(
+          result.migratedFrom
+            ? `Backup restored & upgraded from v${result.migratedFrom}`
+            : 'Backup restored gently',
+          'sage'
+        );
         return true;
       } catch {
         pushToast('Invalid JSON backup file', 'peach');

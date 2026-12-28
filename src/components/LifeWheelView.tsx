@@ -7,15 +7,16 @@ import {
   RadarChart,
   ResponsiveContainer,
 } from 'recharts';
-import type { AarambhState, LifeArea } from '../types/aarambh';
+import type { AarambhState, LifeWheelArea } from '../types/aarambh';
+import { LIFE_WHEEL_AREAS } from '../types/aarambh';
 import { LIFE_AREA_LABELS, t } from '../utils/i18n';
 
 interface LifeWheelViewProps {
   state: AarambhState;
-  onSaveRating: (scores: Record<LifeArea, number>) => void;
+  onSaveRating: (scores: Record<LifeWheelArea, number>) => void;
 }
 
-const AREAS: LifeArea[] = ['health', 'money', 'career', 'relationships', 'learning', 'joy'];
+const AREAS: LifeWheelArea[] = LIFE_WHEEL_AREAS;
 
 const LAYER_COLORS = [
   { stroke: '#587f68', fill: '#587f68', opacity: 0.28 }, // Most recent
@@ -31,7 +32,7 @@ export function LifeWheelView({ state, onSaveRating }: LifeWheelViewProps) {
     [state.lifeWheelRatings]
   );
 
-  const initialScores: Record<LifeArea, number> = lastFourWeeks[0]?.scores ?? {
+  const initialScores: Record<LifeWheelArea, number> = lastFourWeeks[0]?.scores ?? {
     health: 6,
     money: 6,
     career: 6,
@@ -40,7 +41,7 @@ export function LifeWheelView({ state, onSaveRating }: LifeWheelViewProps) {
     joy: 6,
   };
 
-  const [draft, setDraft] = useState<Record<LifeArea, number>>(initialScores);
+  const [draft, setDraft] = useState<Record<LifeWheelArea, number>>(initialScores);
 
   const chartData = useMemo(() => {
     return AREAS.map((area) => {
