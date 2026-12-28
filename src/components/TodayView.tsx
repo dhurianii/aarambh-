@@ -117,11 +117,14 @@ export function TodayView({
 
   const openNoteEditor = (action: ActionItem) => {
     const existing = state.logs.find((l) => l.date === todayKey && l.actionId === action.id);
-    setNoteDraft(existing?.note || '');
+    const pending = state.pendingNotes?.[`${todayKey}::${action.id}`];
+    setNoteDraft(existing?.note ?? pending ?? '');
     setNoteModalAction(action);
   };
 
-  const startLongPress = (action: ActionItem) => {
+  const startLongPress = (e: React.PointerEvent, action: ActionItem) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button')) return;
     if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
     longPressTimerRef.current = window.setTimeout(() => {
       openNoteEditor(action);
@@ -236,21 +239,21 @@ export function TodayView({
                 <p className="font-display text-base text-[#24302a] dark:text-[#f2f0fa]">
                   {t(
                     language,
-                    'Welcome back. Comebacks count double today.',
-                    'Wapas swagat hai. Aaj comeback double count hoga.'
+                    'Welcome back.',
+                    'Wapas swagat hai.'
                   )}
                 </p>
                 <p className="text-xs text-[#59675f] dark:text-[#c7c9e2] mt-1">
                   {missedBeforeToday >= 2
                     ? t(
                         language,
-                        `Complete any action today for +15 comeback bonus points.`,
-                        `Aaj koi bhi ek step complete karein aur paayein +15 comeback bonus.`
+                        'Complete any action today for a +15 comeback bonus (applies after 2+ missed days).',
+                        '2 ya zyada missed din ke baad aaj koi bhi step complete karne par +15 comeback bonus milega.'
                       )
                     : t(
                         language,
-                        'Pausing never breaks anything. Your plants waited softly.',
-                        'Rukna kuch nahi todta. Aapke paudhe shanti se intezaar kar rahe the.'
+                        'Pausing never breaks anything. The +15 comeback bonus applies only after 2 or more missed days.',
+                        'Rukna kuch nahi todta. +15 comeback bonus sirf 2 ya zyada missed din ke baad milta hai.'
                       )}
                 </p>
               </div>
@@ -351,6 +354,7 @@ export function TodayView({
             {state.actions.map((action) => {
               const identity = state.identities.find((i) => i.id === action.identityId);
               const log = state.logs.find((l) => l.date === todayKey && l.actionId === action.id);
+              const displayNote = log?.note ?? state.pendingNotes?.[`${todayKey}::${action.id}`];
               const recommendedVersion: ActionVersion = isLowEnergy ? 'mini' : 'full';
               const isCompleted = Boolean(log);
               const isGlowing = glowActionId === action.id;
@@ -359,9 +363,11 @@ export function TodayView({
                 <motion.div
                   key={action.id}
                   layout
-                  onPointerDown={() => startLongPress(action)}
+                  onPointerDown={(e) => startLongPress(e, action)}
                   onPointerUp={cancelLongPress}
                   onPointerLeave={cancelLongPress}
+                  onPointerMove={cancelLongPress}
+                  onPointerCancel={cancelLongPress}
                   className={`glass-panel rounded-3xl p-4 transition-all ${
                     isGlowing ? 'animate-soft-glow' : ''
                   } ${
@@ -384,9 +390,14 @@ export function TodayView({
                       <p className="mt-1 text-[15px] font-medium text-[#24302a] dark:text-[#f2f0fa] leading-snug">
                         {recommendedVersion === 'mini' ? action.miniVersion : action.fullVersion}
                       </p>
-                      {log?.note && (
+                      {displayNote && (
                         <p className="mt-1.5 text-xs italic text-[#59675f] dark:text-[#b9bdd8]">
-                          “{log.note}”
+                          “{displayNote}”
+                          {!log && (
+                            <span className="not-italic text-[#7b8880] dark:text-[#888eae] ml-1.5">
+                              · {t(language, 'draft', 'draft')}
+                            </span>
+                          )}
                         </p>
                       )}
                     </div>

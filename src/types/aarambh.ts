@@ -100,6 +100,7 @@ export interface AppSettings {
   reminderTone: ReminderTone;
   demoSeeded: boolean;
   chapterReflections: Record<string, string>; // key: "YYYY-MM"
+  aiConsentGiven?: boolean;
 }
 
 export interface AarambhState {
@@ -114,6 +115,7 @@ export interface AarambhState {
   journalEntries: JournalEntry[];
   insights: WeeklyInsight[];
   settings: AppSettings;
+  pendingNotes?: Record<string, string>; // key: "YYYY-MM-DD::actionId"
 }
 
 export type MainTab = 'today' | 'garden' | 'journey' | 'reflect' | 'more';

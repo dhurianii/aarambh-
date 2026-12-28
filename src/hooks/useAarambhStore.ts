@@ -12,6 +12,7 @@ import type {
 import { formatShortDate, getWeekStartKey, makeId, toDateKey } from '../utils/dates';
 import { COMEBACK_BONUS, getMissedDaysBeforeToday, pointsForVersion } from '../utils/scoring';
 import { createDemoState, createEmptyState } from '../utils/seedData';
+import { validateBackup } from '../utils/validateBackup';
 
 const STORAGE_KEY = 'aarambh_state_v1';
 
@@ -30,10 +31,12 @@ function loadInitialState(): AarambhState {
     return {
       ...empty,
       ...parsed,
+      pendingNotes: parsed.pendingNotes && typeof parsed.pendingNotes === 'object' ? parsed.pendingNotes : {},
       settings: {
         ...empty.settings,
         ...(parsed.settings || {}),
         chapterReflections: parsed.settings?.chapterReflections || {},
+        aiConsentGiven: Boolean(parsed.settings?.aiConsentGiven),
       },
     };
   } catch {
@@ -149,15 +152,29 @@ export function useAarambhStore() {
   const toggleActionLog = useCallback(
     (actionId: string, version: ActionVersion, dateKey: string = toDateKey()) => {
       const existing = state.logs.find((l) => l.date === dateKey && l.actionId === actionId);
+      const pendingKey = `${dateKey}::${actionId}`;
       let toastText = '';
       let toastTone: ToastMessage['tone'] = 'sage';
 
       if (existing) {
         if (existing.version === version) {
-          setState((prev) => ({
-            ...prev,
-            logs: prev.logs.filter((l) => l.id !== existing.id),
-          }));
+          setState((prev) => {
+            const remainingLogs = prev.logs.filter((l) => l.id !== existing.id);
+            const stillHasLogForDate = remainingLogs.some((l) => l.date === dateKey);
+            const nextPending = { ...(prev.pendingNotes || {}) };
+            // Preserve any note attached to this undone log so nothing is lost
+            if (existing.note && existing.note.trim()) {
+              nextPending[pendingKey] = existing.note.trim();
+            }
+            return {
+              ...prev,
+              logs: remainingLogs,
+              comebacks: stillHasLogForDate
+                ? prev.comebacks
+                : prev.comebacks.filter((c) => c.date !== dateKey),
+              pendingNotes: nextPending,
+            };
+          });
           return;
         }
         const updatedPts = pointsForVersion(version);
@@ -192,31 +209,39 @@ export function useAarambhStore() {
               : `Vote counted · +${pts} pts`;
         }
 
-        setState((prev) => ({
-          ...prev,
-          comebacks: isComeback
-            ? [
-                ...prev.comebacks,
-                {
-                  id: makeId('cb'),
-                  date: dateKey,
-                  missedDays: missed,
-                  bonusPoints: bonus,
-                },
-              ]
-            : prev.comebacks,
-          logs: [
-            ...prev.logs,
-            {
-              id: makeId('log'),
-              date: dateKey,
-              actionId,
-              version,
-              points: pts,
-              createdAt: new Date().toISOString(),
-            },
-          ],
-        }));
+        setState((prev) => {
+          const nextPending = { ...(prev.pendingNotes || {}) };
+          const attachedNote = nextPending[pendingKey]?.trim();
+          delete nextPending[pendingKey];
+
+          return {
+            ...prev,
+            pendingNotes: nextPending,
+            comebacks: isComeback
+              ? [
+                  ...prev.comebacks,
+                  {
+                    id: makeId('cb'),
+                    date: dateKey,
+                    missedDays: missed,
+                    bonusPoints: bonus,
+                  },
+                ]
+              : prev.comebacks,
+            logs: [
+              ...prev.logs,
+              {
+                id: makeId('log'),
+                date: dateKey,
+                actionId,
+                version,
+                points: pts,
+                ...(attachedNote ? { note: attachedNote } : {}),
+                createdAt: new Date().toISOString(),
+              },
+            ],
+          };
+        });
       }
 
       if (toastText) {
@@ -229,30 +254,27 @@ export function useAarambhStore() {
 
   const saveActionNote = useCallback(
     (actionId: string, note: string, dateKey: string = toDateKey()) => {
+      const cleaned = note.trim();
+      const pendingKey = `${dateKey}::${actionId}`;
       setState((prev) => {
         const existing = prev.logs.find((l) => l.date === dateKey && l.actionId === actionId);
         if (existing) {
           return {
             ...prev,
             logs: prev.logs.map((l) =>
-              l.id === existing.id ? { ...l, note: note.trim() } : l
+              l.id === existing.id ? { ...l, note: cleaned || undefined } : l
             ),
           };
         }
-        // If noting before marking complete, save as a journal entry so nothing is lost
-        if (!note.trim()) return prev;
+        const nextPending = { ...(prev.pendingNotes || {}) };
+        if (cleaned) {
+          nextPending[pendingKey] = cleaned;
+        } else {
+          delete nextPending[pendingKey];
+        }
         return {
           ...prev,
-          journalEntries: [
-            {
-              id: makeId('jr'),
-              date: dateKey,
-              text: note.trim(),
-              source: 'text',
-              createdAt: new Date().toISOString(),
-            },
-            ...prev.journalEntries,
-          ],
+          pendingNotes: nextPending,
         };
       });
       pushToast(
@@ -438,17 +460,13 @@ export function useAarambhStore() {
   const importJsonData = useCallback(
     (jsonString: string): boolean => {
       try {
-        const parsed = JSON.parse(jsonString) as Partial<AarambhState>;
-        if (!Array.isArray(parsed.identities) || !parsed.settings) {
-          pushToast('Could not read that backup file', 'peach');
+        const parsed: unknown = JSON.parse(jsonString);
+        const result = validateBackup(parsed);
+        if (!result.ok) {
+          pushToast(`Import rejected: ${result.reason}`, 'peach');
           return false;
         }
-        const empty = createEmptyState();
-        setState({
-          ...empty,
-          ...parsed,
-          settings: { ...empty.settings, ...parsed.settings },
-        });
+        setState(result.state);
         pushToast('Backup restored gently', 'sage');
         return true;
       } catch {

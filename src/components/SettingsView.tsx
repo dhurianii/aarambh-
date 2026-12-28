@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Download, Moon, RotateCcw, Sparkles, Sun, Upload } from 'lucide-react';
 import type { AarambhState, AppSettings, GardenTheme, ReminderTone } from '../types/aarambh';
 import { GARDEN_THEME_META, REMINDER_COPIES, t } from '../utils/i18n';
+import { hasUserData } from '../utils/validateBackup';
 
 interface SettingsViewProps {
   state: AarambhState;
@@ -9,6 +10,7 @@ interface SettingsViewProps {
   onSeedDemo: () => void;
   onImportJson: (json: string) => boolean;
   onResetAll: () => void;
+  onRevisitOnboarding: () => void;
   onToast: (text: string, tone?: 'sage' | 'peach' | 'dusk') => void;
 }
 
@@ -18,12 +20,15 @@ export function SettingsView({
   onSeedDemo,
   onImportJson,
   onResetAll,
+  onRevisitOnboarding,
   onToast,
 }: SettingsViewProps) {
   const { settings } = state;
   const { language, themeMode } = settings;
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmDemo, setConfirmDemo] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const dataExists = hasUserData(state);
 
   const handleExport = () => {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
@@ -132,22 +137,28 @@ export function SettingsView({
         </div>
       </div>
 
-      {/* Reminders */}
-      <div className="glass-panel rounded-3xl p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <span className="text-sm font-medium text-[#24302a] dark:text-[#f2f0fa]">
-            {t(language, 'Reminder time', 'Reminder time')}
-          </span>
+      {/* Reminders (Coming soon) */}
+      <div className="glass-panel rounded-3xl p-4 space-y-3 opacity-70">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <span className="text-sm font-medium text-[#24302a] dark:text-[#f2f0fa]">
+              {t(language, 'Reminder time', 'Reminder time')}
+            </span>
+            <span className="ml-2 text-[11px] text-[#7b8880] dark:text-[#888eae]">
+              · {t(language, 'Coming soon', 'Jald aa raha hai')}
+            </span>
+          </div>
           <input
             type="time"
+            disabled
             value={settings.notificationTime}
-            onChange={(e) => onUpdateSettings({ notificationTime: e.target.value })}
-            className="min-h-[42px] rounded-xl px-3 bg-white/70 dark:bg-[#14172b]/70 border border-[#24302a]/10 dark:border-white/10 text-xs text-[#24302a] dark:text-[#f2f0fa] tabular-nums"
+            onChange={() => {}}
+            className="min-h-[42px] rounded-xl px-3 bg-white/50 dark:bg-[#14172b]/50 border border-[#24302a]/10 dark:border-white/10 text-xs text-[#7b8880] dark:text-[#888eae] tabular-nums cursor-not-allowed"
           />
         </div>
         <div className="space-y-2">
           <p className="text-xs text-[#7b8880] dark:text-[#888eae]">
-            {t(language, 'Gentle reminder tone', 'Reminder ka andaaz')}
+            {t(language, 'Gentle reminder tone (coming soon)', 'Reminder ka andaaz (jald aa raha hai)')}
           </p>
           {(['gentle', 'playful', 'poetic'] as ReminderTone[]).map((tone) => {
             const meta = REMINDER_COPIES[tone];
@@ -155,17 +166,18 @@ export function SettingsView({
             return (
               <button
                 key={tone}
-                onClick={() => onUpdateSettings({ reminderTone: tone })}
-                className={`w-full text-left rounded-2xl p-3 border transition-all ${
+                type="button"
+                disabled
+                className={`w-full text-left rounded-2xl p-3 border cursor-not-allowed ${
                   active
-                    ? 'bg-[#e4efe8]/80 dark:bg-[#2a3846] border-[#587f68]/45 dark:border-[#9ecbb0]/45'
-                    : 'bg-white/40 dark:bg-white/5 border-transparent'
+                    ? 'bg-[#e4efe8]/50 dark:bg-[#2a3846]/50 border-[#587f68]/25 dark:border-[#9ecbb0]/25'
+                    : 'bg-white/30 dark:bg-white/5 border-transparent'
                 }`}
               >
-                <p className="text-xs font-medium text-[#24302a] dark:text-[#f2f0fa]">
+                <p className="text-xs font-medium text-[#59675f] dark:text-[#b9bdd8]">
                   {language === 'hi' ? meta.labelHi : meta.labelEn}
                 </p>
-                <p className="text-xs text-[#59675f] dark:text-[#b9bdd8] mt-0.5 italic">
+                <p className="text-xs text-[#7b8880] dark:text-[#888eae] mt-0.5 italic">
                   “{language === 'hi' ? meta.hi : meta.en}”
                 </p>
               </button>
@@ -176,13 +188,48 @@ export function SettingsView({
 
       {/* Demo Data & Backup */}
       <div className="glass-panel rounded-3xl p-4 space-y-2.5">
-        <button
-          onClick={onSeedDemo}
-          className="w-full min-h-[48px] rounded-2xl bg-[#7e739e]/14 dark:bg-[#b4a9dc]/18 text-[#524872] dark:text-[#dfd8f7] text-sm font-medium flex items-center justify-center gap-2"
-        >
-          <Sparkles className="w-4 h-4" />
-          <span>{t(language, 'Seed demo data for preview', 'Preview ke liye demo data dalein')}</span>
-        </button>
+        {!confirmDemo ? (
+          <button
+            onClick={() => {
+              if (dataExists) {
+                setConfirmDemo(true);
+              } else {
+                onSeedDemo();
+              }
+            }}
+            className="w-full min-h-[48px] rounded-2xl bg-[#7e739e]/14 dark:bg-[#b4a9dc]/18 text-[#524872] dark:text-[#dfd8f7] text-sm font-medium flex items-center justify-center gap-2"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>{t(language, 'Seed demo data for preview', 'Preview ke liye demo data dalein')}</span>
+          </button>
+        ) : (
+          <div className="rounded-2xl p-3 bg-[#f9e7e4] dark:bg-[#3e2831] space-y-2">
+            <p className="text-xs text-[#6f3a38] dark:text-[#f4ceca] leading-relaxed text-center">
+              {t(
+                language,
+                `This replaces and erases your current data: ${state.identities.length} identities, ${state.logs.length} logs, ${state.letters.length} letters, and ${state.journalEntries.length} journal entries.`,
+                `Isse aapka maujooda data hat jayega: ${state.identities.length} identities, ${state.logs.length} logs, ${state.letters.length} khat, aur ${state.journalEntries.length} journal entries.`
+              )}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => setConfirmDemo(false)}
+                className="min-h-[42px] rounded-xl bg-white/80 dark:bg-white/10 text-xs font-medium text-[#24302a] dark:text-white"
+              >
+                {t(language, 'Cancel', 'Ruk jayein')}
+              </button>
+              <button
+                onClick={() => {
+                  setConfirmDemo(false);
+                  onSeedDemo();
+                }}
+                className="min-h-[42px] rounded-xl bg-[#a85c5c] text-white text-xs font-medium"
+              >
+                {t(language, 'Replace with demo', 'Demo se badlein')}
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-2">
           <button
@@ -204,7 +251,7 @@ export function SettingsView({
         </div>
 
         <button
-          onClick={() => onUpdateSettings({ onboarded: false })}
+          onClick={onRevisitOnboarding}
           className="w-full min-h-[44px] rounded-2xl text-xs text-[#59675f] dark:text-[#b9bdd8] hover:bg-black/5 dark:hover:bg-white/5"
         >
           {t(language, 'Revisit onboarding ritual', 'Onboarding dobara dekhein')}

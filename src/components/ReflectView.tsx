@@ -8,15 +8,17 @@ interface ReflectViewProps {
   state: AarambhState;
   onSaveInsight: (insight: WeeklyInsight) => void;
   onAddJournalEntry: (text: string, source?: 'text' | 'voice') => void;
+  onGrantAiConsent: () => void;
 }
 
-export function ReflectView({ state, onSaveInsight, onAddJournalEntry }: ReflectViewProps) {
+export function ReflectView({ state, onSaveInsight, onAddJournalEntry, onGrantAiConsent }: ReflectViewProps) {
   const { language } = state.settings;
   const [tab, setTab] = useState<'insight' | 'journal'>('insight');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [newEntry, setNewEntry] = useState('');
+  const [showConsent, setShowConsent] = useState(false);
 
   const todayKey = toDateKey();
   const weekStartKey = addDays(todayKey, -6);
@@ -204,7 +206,13 @@ export function ReflectView({ state, onSaveInsight, onAddJournalEntry }: Reflect
             </div>
 
             <button
-              onClick={generateInsight}
+              onClick={() => {
+                if (!state.settings.aiConsentGiven) {
+                  setShowConsent(true);
+                  return;
+                }
+                generateInsight();
+              }}
               disabled={loading}
               className="w-full min-h-[48px] rounded-full bg-[#7e739e] dark:bg-[#b4a9dc] text-white dark:text-[#14172b] text-sm font-medium flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-60"
             >
@@ -216,6 +224,42 @@ export function ReflectView({ state, onSaveInsight, onAddJournalEntry }: Reflect
               </span>
             </button>
           </div>
+
+          {/* First-time AI data sharing consent prompt */}
+          {showConsent && !state.settings.aiConsentGiven && (
+            <div className="glass-elevated rounded-3xl p-4 space-y-3 border border-[#7e739e]/35 dark:border-[#b4a9dc]/30">
+              <p className="font-display text-base text-[#24302a] dark:text-[#f2f0fa]">
+                {t(language, 'Before your first AI reflection', 'Pehle AI reflection se pehle')}
+              </p>
+              <p className="text-xs text-[#59675f] dark:text-[#b9bdd8] leading-relaxed">
+                {t(
+                  language,
+                  'To write a gentle weekly reflection, your last 7 days of journal notes, action notes, identities, and check-in averages (mood, sleep, energy) are sent to Google Gemini. Your full history and sealed letters stay on this device.',
+                  'Weekly reflection banane ke liye pichle 7 dinon ke journal notes, action notes, identities, aur check-in averages (mood, sleep, energy) Google Gemini ko bheje jayenge. Aapka baaki data aur sealed khat is device par hi rehte hain.'
+                )}
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowConsent(false)}
+                  className="min-h-[44px] rounded-full bg-black/5 dark:bg-white/10 text-xs font-medium text-[#24302a] dark:text-[#f2f0fa]"
+                >
+                  {t(language, 'Not now', 'Abhi nahi')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onGrantAiConsent();
+                    setShowConsent(false);
+                    generateInsight();
+                  }}
+                  className="min-h-[44px] rounded-full bg-[#7e739e] dark:bg-[#b4a9dc] text-white dark:text-[#14172b] text-xs font-medium"
+                >
+                  {t(language, 'Allow & generate', 'Haan, banayein')}
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Graceful error message (no fake AI fallback) */}
           {errorMsg && (

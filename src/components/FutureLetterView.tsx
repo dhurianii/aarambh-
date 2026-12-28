@@ -177,15 +177,17 @@ export function FutureLetterView({ state, onAddLetter }: FutureLetterViewProps) 
                     )}
                   </>
                 ) : (
-                  <div className="relative rounded-2xl bg-white/40 dark:bg-white/5 p-3 select-none">
-                    <p className="text-xs leading-relaxed text-[#24302a]/70 dark:text-white/70 blur-[5px] pointer-events-none">
-                      {ltr.content}
+                  <div className="rounded-2xl bg-white/40 dark:bg-white/5 p-4 text-center space-y-1.5">
+                    <p className="text-xs font-medium text-[#524872] dark:text-[#e2dcf7]">
+                      {t(language, 'Sealed until unlock date', 'Unlock date tak sealed')}
                     </p>
-                    <div className="absolute inset-0 flex items-center justify-center">
-                      <span className="text-[11px] font-medium text-[#524872] dark:text-[#e2dcf7] bg-white/80 dark:bg-[#191d35]/85 px-3 py-1 rounded-full">
-                        {t(language, 'Sealed & non-editable', 'Sealed — samay par khulega')}
-                      </span>
-                    </div>
+                    <p className="text-[11px] text-[#7b8880] dark:text-[#888eae]">
+                      {t(
+                        language,
+                        'Your words stay safely hidden until it is time to read them.',
+                        'Samay aane tak aapke shabd surakshit chhupe rahenge.'
+                      )}
+                    </p>
                   </div>
                 )}
               </div>

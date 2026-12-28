@@ -1,13 +1,17 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, Check, Lock, Plus, Trash2 } from 'lucide-react';
-import type { ActionItem, GardenTheme, Identity, Language, LifeArea } from '../types/aarambh';
+import type { AarambhState, ActionItem, GardenTheme, Identity, Language, LifeArea } from '../types/aarambh';
 import { makeId, toDateKey } from '../utils/dates';
 import { GARDEN_THEME_META, LIFE_AREA_LABELS, t } from '../utils/i18n';
+import { hasUserData } from '../utils/validateBackup';
 import { PlantSVG } from './PlantSVG';
 
 interface OnboardingProps {
+  state: AarambhState;
   language: Language;
+  isRevisiting: boolean;
+  onCancel?: () => void;
   onComplete: (payload: {
     identities: Identity[];
     actions: ActionItem[];
@@ -22,35 +26,95 @@ interface DraftAction {
   id: string;
   fullVersion: string;
   miniVersion: string;
+  createdAt?: string;
 }
 
 interface DraftIdentity {
   id: string;
   statement: string;
   lifeArea: LifeArea;
+  createdAt?: string;
+  plantVariant?: number;
   actions: DraftAction[];
 }
 
 const AREAS: LifeArea[] = ['health', 'money', 'career', 'relationships', 'learning', 'joy'];
 const THEMES: GardenTheme[] = ['zen', 'tropical', 'desert', 'himalayan'];
 
-export function Onboarding({ language, onComplete, onSeedDemo }: OnboardingProps) {
+export function Onboarding({
+  state,
+  language,
+  isRevisiting,
+  onCancel,
+  onComplete,
+  onSeedDemo,
+}: OnboardingProps) {
   const [step, setStep] = useState(0); // 0..4
-  const [drafts, setDrafts] = useState<DraftIdentity[]>([
-    {
-      id: makeId('id'),
-      statement: '',
-      lifeArea: 'health',
-      actions: [{ id: makeId('act'), fullVersion: '', miniVersion: '' }],
-    },
-  ]);
+  const [drafts, setDrafts] = useState<DraftIdentity[]>(() => {
+    if (state.identities.length > 0) {
+      return state.identities.map((id) => {
+        const linked = state.actions.filter((a) => a.identityId === id.id);
+        return {
+          id: id.id,
+          statement: id.statement,
+          lifeArea: id.lifeArea,
+          createdAt: id.createdAt,
+          plantVariant: id.plantVariant,
+          actions:
+            linked.length > 0
+              ? linked.map((a) => ({
+                  id: a.id,
+                  fullVersion: a.fullVersion,
+                  miniVersion: a.miniVersion,
+                  createdAt: a.createdAt,
+                }))
+              : [{ id: makeId('act'), fullVersion: '', miniVersion: '' }],
+        };
+      });
+    }
+    return [
+      {
+        id: makeId('id'),
+        statement: '',
+        lifeArea: 'health',
+        actions: [{ id: makeId('act'), fullVersion: '', miniVersion: '' }],
+      },
+    ];
+  });
   const [letterContent, setLetterContent] = useState('');
   const [isSealing, setIsSealing] = useState(false);
   const [letterSealed, setLetterSealed] = useState(false);
-  const [gardenName, setGardenName] = useState('Quiet Grove');
-  const [gardenTheme, setGardenTheme] = useState<GardenTheme>('zen');
+  const [gardenName, setGardenName] = useState(state.settings.gardenName || 'Quiet Grove');
+  const [gardenTheme, setGardenTheme] = useState<GardenTheme>(state.settings.gardenTheme || 'zen');
+  const [confirmDemoReplace, setConfirmDemoReplace] = useState(false);
+  const [confirmHistoryImpact, setConfirmHistoryImpact] = useState(false);
+
+  const hasExistingFutureLetter = state.letters.some((l) => l.kind === 'future-self');
+  const dataExists = hasUserData(state);
 
   const validDrafts = drafts.filter((d) => d.statement.trim().length > 0);
+
+  // Detect whether saving would unlink/remove any existing identities or actions that have logs
+  const removedHistoryImpact = useMemo(() => {
+    const keptIdentityIds = new Set(validDrafts.map((d) => d.id));
+    const keptActionIds = new Set(
+      validDrafts.flatMap((d) =>
+        d.actions
+          .filter((a) => a.fullVersion.trim() && a.miniVersion.trim())
+          .map((a) => a.id)
+      )
+    );
+    const removedActions = state.actions.filter((a) => !keptActionIds.has(a.id));
+    const removedActionIds = new Set(removedActions.map((a) => a.id));
+    const removedIdentities = state.identities.filter((i) => !keptIdentityIds.has(i.id));
+    const affectedLogs = state.logs.filter((l) => removedActionIds.has(l.actionId)).length;
+    return {
+      removedIdentitiesCount: removedIdentities.length,
+      removedActionsCount: removedActions.length,
+      affectedLogs,
+      hasImpact: removedIdentities.length > 0 || removedActions.length > 0,
+    };
+  }, [state.actions, state.identities, state.logs, validDrafts]);
 
   const canProceed = () => {
     if (step === 0) return validDrafts.length >= 1;
@@ -108,14 +172,14 @@ export function Onboarding({ language, onComplete, onSeedDemo }: OnboardingProps
     }, 550);
   };
 
-  const finish = () => {
+  const commitFinish = () => {
     const today = toDateKey();
     const identities: Identity[] = validDrafts.map((d, i) => ({
       id: d.id,
       statement: d.statement.trim(),
       lifeArea: d.lifeArea,
-      createdAt: today,
-      plantVariant: i % 3,
+      createdAt: d.createdAt || today,
+      plantVariant: d.plantVariant ?? i % 3,
     }));
     const actions: ActionItem[] = validDrafts.flatMap((d) =>
       d.actions
@@ -125,7 +189,7 @@ export function Onboarding({ language, onComplete, onSeedDemo }: OnboardingProps
           identityId: d.id,
           fullVersion: a.fullVersion.trim(),
           miniVersion: a.miniVersion.trim(),
-          createdAt: today,
+          createdAt: a.createdAt || today,
         }))
     );
 
@@ -138,10 +202,26 @@ export function Onboarding({ language, onComplete, onSeedDemo }: OnboardingProps
     });
   };
 
+  const finish = () => {
+    if (isRevisiting && removedHistoryImpact.hasImpact && removedHistoryImpact.affectedLogs > 0) {
+      setConfirmHistoryImpact(true);
+      return;
+    }
+    commitFinish();
+  };
+
+  const handleTryDemoClick = () => {
+    if (dataExists) {
+      setConfirmDemoReplace(true);
+    } else {
+      onSeedDemo();
+    }
+  };
+
   return (
     <div className="min-h-screen flex flex-col px-5 pt-8 pb-10">
       {/* Calm ritual progress */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center justify-between mb-6 gap-2">
         <div className="flex items-center gap-2">
           {[0, 1, 2, 3, 4].map((idx) => (
             <div
@@ -154,13 +234,97 @@ export function Onboarding({ language, onComplete, onSeedDemo }: OnboardingProps
             />
           ))}
         </div>
-        <button
-          onClick={onSeedDemo}
-          className="text-xs font-medium text-[#59675f] dark:text-[#b9bdd8] hover:text-[#24302a] dark:hover:text-white underline underline-offset-4 min-h-[44px] px-2 flex items-center whitespace-nowrap"
-        >
-          {t(language, 'Try demo', 'Demo dekhein')}
-        </button>
+        <div className="flex items-center gap-1">
+          {isRevisiting && onCancel && (
+            <button
+              onClick={onCancel}
+              className="text-xs font-medium text-[#59675f] dark:text-[#b9bdd8] hover:text-[#24302a] dark:hover:text-white min-h-[44px] px-2.5 flex items-center whitespace-nowrap"
+            >
+              {t(language, 'Cancel', 'Ruk jayein')}
+            </button>
+          )}
+          <button
+            onClick={handleTryDemoClick}
+            className="text-xs font-medium text-[#59675f] dark:text-[#b9bdd8] hover:text-[#24302a] dark:hover:text-white underline underline-offset-4 min-h-[44px] px-2 flex items-center whitespace-nowrap"
+          >
+            {t(language, 'Try demo', 'Demo dekhein')}
+          </button>
+        </div>
       </div>
+
+      {/* Inline confirmation before replacing real data with demo data */}
+      <AnimatePresence>
+        {confirmDemoReplace && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            className="mb-5 rounded-3xl p-4 bg-[#f9e7e4] dark:bg-[#3e2831] border border-[#c96e5f]/30 space-y-3"
+          >
+            <p className="text-xs text-[#6f3a38] dark:text-[#f4ceca] leading-relaxed">
+              {t(
+                language,
+                `Loading demo data will replace and erase your existing data: ${state.identities.length} identities, ${state.logs.length} logs, ${state.letters.length} letters, and ${state.journalEntries.length} journal entries.`,
+                `Demo data load karne se aapka maujooda data hat jayega: ${state.identities.length} identities, ${state.logs.length} logs, ${state.letters.length} khat, aur ${state.journalEntries.length} journal entries.`
+              )}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => setConfirmDemoReplace(false)}
+                className="min-h-[42px] rounded-xl bg-white/80 dark:bg-white/10 text-xs font-medium text-[#24302a] dark:text-white"
+              >
+                {t(language, 'Cancel', 'Ruk jayein')}
+              </button>
+              <button
+                onClick={() => {
+                  setConfirmDemoReplace(false);
+                  onSeedDemo();
+                }}
+                className="min-h-[42px] rounded-xl bg-[#a85c5c] text-white text-xs font-medium"
+              >
+                {t(language, 'Replace with demo', 'Demo se badlein')}
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Inline confirmation before removing identities/actions that have logs */}
+      <AnimatePresence>
+        {confirmHistoryImpact && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            className="mb-5 rounded-3xl p-4 bg-[#f9e7e4] dark:bg-[#3e2831] border border-[#c96e5f]/30 space-y-3"
+          >
+            <p className="text-xs text-[#6f3a38] dark:text-[#f4ceca] leading-relaxed">
+              {t(
+                language,
+                `These changes remove ${removedHistoryImpact.removedIdentitiesCount} identity(ies) and ${removedHistoryImpact.removedActionsCount} action(s) linked to ${removedHistoryImpact.affectedLogs} existing log(s). Your past logs stay in storage, but will no longer be linked to active cards.`,
+                `Is badlaav se ${removedHistoryImpact.removedIdentitiesCount} identity aur ${removedHistoryImpact.removedActionsCount} action hat jayenge jo ${removedHistoryImpact.affectedLogs} purane logs se jude hain.`
+              )}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => setConfirmHistoryImpact(false)}
+                className="min-h-[42px] rounded-xl bg-white/80 dark:bg-white/10 text-xs font-medium text-[#24302a] dark:text-white"
+              >
+                {t(language, 'Go back', 'Wapas jayein')}
+              </button>
+              <button
+                onClick={() => {
+                  setConfirmHistoryImpact(false);
+                  commitFinish();
+                }}
+                className="min-h-[42px] rounded-xl bg-[#a85c5c] text-white text-xs font-medium"
+              >
+                {t(language, 'Save changes', 'Save karein')}
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Brand intro on step 0 */}
       {step === 0 && (
@@ -173,7 +337,9 @@ export function Onboarding({ language, onComplete, onSeedDemo }: OnboardingProps
               Aarambh
             </p>
             <p className="text-xs text-[#59675f] dark:text-[#b9bdd8]">
-              {t(language, 'Begin softly, return anytime', 'Dheere se shuru karein, kabhi bhi laut aayein')}
+              {isRevisiting
+                ? t(language, 'Update your intentions softly — your history stays safe', 'Apne intentions update karein — purana safar safe rahega')
+                : t(language, 'Begin softly, return anytime', 'Dheere se shuru karein, kabhi bhi laut aayein')}
             </p>
           </div>
         </div>
@@ -421,11 +587,17 @@ export function Onboarding({ language, onComplete, onSeedDemo }: OnboardingProps
                     {t(language, 'Letter to Future Me', 'Future Me ke naam khat')}
                   </h1>
                   <p className="mt-2 text-sm text-[#59675f] dark:text-[#b9bdd8] leading-relaxed">
-                    {t(
-                      language,
-                      'This stays gently sealed in your vault until December 31, 2027.',
-                      'Yeh khat 31 December 2027 tak aapke vault mein safely sealed rahega.'
-                    )}
+                    {hasExistingFutureLetter
+                      ? t(
+                          language,
+                          'Your earlier letter remains safely sealed in your vault. Leave this blank to keep it as is, or seal an additional note.',
+                          'Aapka pehla khat vault mein safely sealed hai. Agar naya note nahi likhna hai to khali chhod dein.'
+                        )
+                      : t(
+                          language,
+                          'This stays gently sealed in your vault until December 31, 2027.',
+                          'Yeh khat 31 December 2027 tak aapke vault mein safely sealed rahega.'
+                        )}
                   </p>
                 </div>
 
@@ -434,11 +606,15 @@ export function Onboarding({ language, onComplete, onSeedDemo }: OnboardingProps
                     value={letterContent}
                     onChange={(e) => setLetterContent(e.target.value)}
                     rows={7}
-                    placeholder={t(
-                      language,
-                      'Dear future me, this year I want to remember...',
-                      'Dear future me, is saal main yeh yaad rakhna chahta/chahti hoon...'
-                    )}
+                    placeholder={
+                      hasExistingFutureLetter
+                        ? t(language, 'Optional: write an extra note to seal...', 'Optional: ek aur note likhein...')
+                        : t(
+                            language,
+                            'Dear future me, this year I want to remember...',
+                            'Dear future me, is saal main yeh yaad rakhna chahta/chahti hoon...'
+                          )
+                    }
                     className="w-full bg-transparent text-sm leading-relaxed text-[#24302a] dark:text-[#f2f0fa] placeholder:text-[#7b8880]/70 resize-none focus:outline-none"
                   />
                   <div className="mt-3 pt-3 border-t border-[#24302a]/8 dark:border-white/10 flex items-center justify-between text-xs text-[#7b8880] dark:text-[#888eae]">
@@ -567,9 +743,13 @@ export function Onboarding({ language, onComplete, onSeedDemo }: OnboardingProps
             {step === 3
               ? letterContent.trim()
                 ? t(language, 'Seal letter & continue', 'Seal karein aur aage badhein')
-                : t(language, 'Skip for now', 'Abhi skip karein')
+                : hasExistingFutureLetter
+                  ? t(language, 'Keep sealed letter', 'Purana khat rakhein')
+                  : t(language, 'Skip for now', 'Abhi skip karein')
               : step === 4
-                ? t(language, 'Plant my garden', 'Mera garden shuru karein')
+                ? isRevisiting
+                  ? t(language, 'Save garden updates', 'Badlaav save karein')
+                  : t(language, 'Plant my garden', 'Mera garden shuru karein')
                 : t(language, 'Continue', 'Aage badhein')}
           </span>
           <ArrowRight className="w-4 h-4" />

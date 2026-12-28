@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Bell, Check, Copy, Hand, UserPlus, X } from 'lucide-react';
+import { Bell, Hand, UserPlus, X } from 'lucide-react';
 import type { AarambhState } from '../types/aarambh';
 import { t } from '../utils/i18n';
 
@@ -7,27 +7,11 @@ interface PactViewProps {
   state: AarambhState;
   onAddFriend: (name: string) => void;
   onRemoveFriend: (id: string) => void;
-  onPingFriend: (id: string, kind: 'nudge' | 'highfive') => void;
-  onToast: (text: string, tone?: 'sage' | 'peach' | 'dusk') => void;
 }
 
-export function PactView({ state, onAddFriend, onRemoveFriend, onPingFriend, onToast }: PactViewProps) {
+export function PactView({ state, onAddFriend, onRemoveFriend }: PactViewProps) {
   const { language } = state.settings;
   const [name, setName] = useState('');
-  const [copied, setCopied] = useState(false);
-
-  const inviteUrl = `https://aarambh.app/pact/${state.settings.gardenName.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'circle'}`;
-
-  const handleCopyInvite = async () => {
-    try {
-      await navigator.clipboard.writeText(inviteUrl);
-      setCopied(true);
-      onToast(t(language, 'Invite link copied', 'Invite link copy ho gaya'), 'dusk');
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      onToast(t(language, 'Copy unavailable in this context', 'Link copy nahi ho paya'), 'peach');
-    }
-  };
 
   return (
     <div className="space-y-4 pb-4">
@@ -74,7 +58,7 @@ export function PactView({ state, onAddFriend, onRemoveFriend, onPingFriend, onT
             {t(language, 'Your circle is quiet right now', 'Abhi aapka pact khali hai')}
           </p>
           <p className="text-xs text-[#59675f] dark:text-[#b9bdd8]">
-            {t(language, 'Add up to 3 friends to send gentle nudges.', '3 tak dost jodein aur gentle nudge bhejein.')}
+            {t(language, 'Add up to 3 friends to keep in your circle.', '3 tak dost apni circle mein jodein.')}
           </p>
         </div>
       ) : (
@@ -91,7 +75,7 @@ export function PactView({ state, onAddFriend, onRemoveFriend, onPingFriend, onT
                       {friend.name}
                     </p>
                     <p className="text-[11px] text-[#7b8880] dark:text-[#888eae]">
-                      {t(language, 'In your gentle pact', 'Aapke saath pact mein')}
+                      {t(language, 'Saved locally in your circle', 'Is device par saved')}
                     </p>
                   </div>
                 </div>
@@ -106,50 +90,34 @@ export function PactView({ state, onAddFriend, onRemoveFriend, onPingFriend, onT
 
               <div className="grid grid-cols-2 gap-2">
                 <button
-                  onClick={() => onPingFriend(friend.id, 'nudge')}
-                  className="min-h-[44px] rounded-2xl bg-[#7e739e]/14 dark:bg-[#b4a9dc]/18 text-[#524872] dark:text-[#d5cef2] text-xs font-medium flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform"
+                  type="button"
+                  disabled
+                  aria-label={`${t(language, 'Gentle nudge', 'Nudge')} — ${t(language, 'Coming soon', 'Jald aa raha hai')}`}
+                  className="min-h-[44px] rounded-2xl bg-[#7e739e]/10 dark:bg-[#b4a9dc]/10 text-[#6e6a82] dark:text-[#9c99b8] text-xs font-medium flex flex-col items-center justify-center opacity-65 cursor-not-allowed"
                 >
-                  <Bell className="w-3.5 h-3.5" />
-                  <span>{t(language, 'Gentle nudge', 'Nudge bhejein')}</span>
+                  <span className="flex items-center gap-1.5">
+                    <Bell className="w-3.5 h-3.5" />
+                    <span>{t(language, 'Gentle nudge', 'Nudge')}</span>
+                  </span>
+                  <span className="text-[10px] font-normal">{t(language, 'Coming soon', 'Jald aa raha hai')}</span>
                 </button>
                 <button
-                  onClick={() => onPingFriend(friend.id, 'highfive')}
-                  className="min-h-[44px] rounded-2xl bg-[#e9b9a3]/28 dark:bg-[#e9b9a3]/20 text-[#724733] dark:text-[#f4d4c5] text-xs font-medium flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform"
+                  type="button"
+                  disabled
+                  aria-label={`${t(language, 'High-five', 'High-five')} — ${t(language, 'Coming soon', 'Jald aa raha hai')}`}
+                  className="min-h-[44px] rounded-2xl bg-[#e9b9a3]/18 dark:bg-[#e9b9a3]/10 text-[#7d6254] dark:text-[#bda294] text-xs font-medium flex flex-col items-center justify-center opacity-65 cursor-not-allowed"
                 >
-                  <Hand className="w-3.5 h-3.5" />
-                  <span>{t(language, 'High-five', 'High-five')}</span>
+                  <span className="flex items-center gap-1.5">
+                    <Hand className="w-3.5 h-3.5" />
+                    <span>{t(language, 'High-five', 'High-five')}</span>
+                  </span>
+                  <span className="text-[10px] font-normal">{t(language, 'Coming soon', 'Jald aa raha hai')}</span>
                 </button>
               </div>
             </div>
           ))}
         </div>
       )}
-
-      {/* Shareable invite link placeholder */}
-      <div className="glass-panel rounded-3xl p-4 space-y-2.5">
-        <p className="text-xs font-medium text-[#24302a] dark:text-[#f2f0fa]">
-          {t(language, 'Shareable invite link (preview)', 'Shareable invite link (preview)')}
-        </p>
-        <div className="flex items-center gap-2">
-          <div className="flex-1 min-w-0 rounded-xl bg-white/60 dark:bg-[#14172b]/60 px-3 py-2.5 text-xs text-[#59675f] dark:text-[#b9bdd8] truncate border border-[#24302a]/8 dark:border-white/10">
-            {inviteUrl}
-          </div>
-          <button
-            onClick={handleCopyInvite}
-            aria-label="Copy invite link"
-            className="min-w-[44px] min-h-[44px] rounded-xl glass-elevated flex items-center justify-center text-[#24302a] dark:text-[#f2f0fa]"
-          >
-            {copied ? <Check className="w-4 h-4 text-[#587f68]" /> : <Copy className="w-4 h-4" />}
-          </button>
-        </div>
-        <p className="text-[11px] text-[#7b8880] dark:text-[#888eae]">
-          {t(
-            language,
-            'Local simulation — nudges and high-fives stay private on this device.',
-            'Local simulation — nudges aur high-fives sirf is device par dikhte hain.'
-          )}
-        </p>
-      </div>
     </div>
   );
 }

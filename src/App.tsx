@@ -35,6 +35,7 @@ export default function App() {
   const [tab, setTab] = useState<MainTab>('today');
   const [sheet, setSheet] = useState<SubSheet>(null);
   const [wrappedOpen, setWrappedOpen] = useState(false);
+  const [revisitingOnboarding, setRevisitingOnboarding] = useState(false);
 
   const navItems: { id: MainTab; label: string; icon: typeof Sun }[] = [
     { id: 'today', label: t(language, 'Today', 'Aaj'), icon: Sun },
@@ -59,15 +60,23 @@ export default function App() {
     <div className="min-h-screen w-full app-aura-light flex justify-center">
       {/* Mobile-first 430px centered shell */}
       <div className="relative w-full max-w-[430px] min-h-screen flex flex-col bg-transparent sm:border-x sm:border-[#24302a]/8 dark:sm:border-white/8 sm:shadow-[0_24px_80px_rgba(36,48,42,0.08)]">
-        {!onboarded ? (
+        {!onboarded || revisitingOnboarding ? (
           <Onboarding
+            state={state}
             language={language}
+            isRevisiting={revisitingOnboarding || state.identities.length > 0}
+            onCancel={() => {
+              setRevisitingOnboarding(false);
+              store.updateSettings({ onboarded: true });
+            }}
             onComplete={(payload) => {
               store.completeOnboarding(payload);
+              setRevisitingOnboarding(false);
               setTab('today');
             }}
             onSeedDemo={() => {
               store.seedDemoData();
+              setRevisitingOnboarding(false);
               setTab('today');
             }}
           />
@@ -146,6 +155,7 @@ export default function App() {
                       state={state}
                       onSaveInsight={store.saveInsight}
                       onAddJournalEntry={store.addJournalEntry}
+                      onGrantAiConsent={() => store.updateSettings({ aiConsentGiven: true })}
                     />
                   )}
 
@@ -296,8 +306,6 @@ export default function App() {
                       state={state}
                       onAddFriend={store.addFriend}
                       onRemoveFriend={store.removeFriend}
-                      onPingFriend={store.pingFriend}
-                      onToast={store.pushToast}
                     />
                   )}
                   {sheet === 'vault' && (
@@ -315,6 +323,10 @@ export default function App() {
                       onResetAll={() => {
                         store.resetAllData();
                         setSheet(null);
+                      }}
+                      onRevisitOnboarding={() => {
+                        setSheet(null);
+                        setRevisitingOnboarding(true);
                       }}
                       onToast={store.pushToast}
                     />

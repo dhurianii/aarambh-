@@ -13,6 +13,7 @@ export function createEmptyState(): AarambhState {
     friends: [],
     journalEntries: [],
     insights: [],
+    pendingNotes: {},
     settings: {
       onboarded: false,
       language: 'en',
@@ -23,6 +24,7 @@ export function createEmptyState(): AarambhState {
       reminderTone: 'gentle',
       demoSeeded: false,
       chapterReflections: {},
+      aiConsentGiven: false,
     },
   };
 }
