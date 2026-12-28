@@ -1,0 +1,6 @@
+{
+  "name": "Aarambh",
+  "description": "A calm, identity-based New Year personal growth tracker with an evolving garden, energy-aware daily actions, AI weekly reflections, and sealed future letters.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
